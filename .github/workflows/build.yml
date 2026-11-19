@@ -1,0 +1,118 @@
+name: Build OpenRef Studio (macOS & Windows)
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-macos:
+    name: macOS Universal (VST3, AU, Standalone)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake (macOS Universal arm64 + x86_64)
+        run: |
+          cmake -B build -S . \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET="11.0"
+
+      - name: Build Tests & Plugin Targets
+        run: |
+          cmake --build build --config Release --target OpenRefTests OpenRefPlugin_All --parallel
+
+      - name: Run Unit Tests
+        run: |
+          ctest --test-dir build --output-on-failure
+
+      - name: Verify Universal Binary Architectures
+        run: |
+          lipo -info "build/OpenRefPlugin_artefacts/Release/VST3/OpenRef Studio.vst3/Contents/MacOS/OpenRef Studio"
+          lipo -info "build/OpenRefPlugin_artefacts/Release/AU/OpenRef Studio.component/Contents/MacOS/OpenRef Studio"
+          lipo -info "build/OpenRefPlugin_artefacts/Release/Standalone/OpenRef Studio.app/Contents/MacOS/OpenRef Studio"
+
+      - name: Package macOS Artifacts
+        run: |
+          mkdir -p artifacts
+          cd build/OpenRefPlugin_artefacts/Release
+          zip -r ../../../artifacts/OpenRefStudio-macOS-Universal.zip \
+            "VST3/OpenRef Studio.vst3" \
+            "AU/OpenRef Studio.component" \
+            "Standalone/OpenRef Studio.app"
+
+      - name: Upload macOS Universal Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenRefStudio-macOS-Universal
+          path: artifacts/OpenRefStudio-macOS-Universal.zip
+          retention-days: 14
+
+  build-windows:
+    name: Windows x64 (VST3 & Standalone)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake (Visual Studio 2022 x64)
+        run: |
+          cmake -B build -S . -G "Visual Studio 17 2022" -A x64
+
+      - name: Build Tests & Plugin Targets (Release)
+        run: |
+          cmake --build build --config Release --target OpenRefTests OpenRefPlugin_All --parallel
+
+      - name: Run Unit Tests
+        run: |
+          ctest --test-dir build -C Release --output-on-failure
+
+      - name: Package Windows Artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path artifacts
+          Compress-Archive -Path `
+            "build\OpenRefPlugin_artefacts\Release\VST3\OpenRef Studio.vst3", `
+            "build\OpenRefPlugin_artefacts\Release\Standalone\OpenRef Studio.exe" `
+            -DestinationPath "artifacts\OpenRefStudio-Windows-x64.zip"
+
+      - name: Upload Windows x64 Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenRefStudio-Windows-x64
+          path: artifacts/OpenRefStudio-Windows-x64.zip
+          retention-days: 14
+
+  publish-release:
+    name: Publish Release Assets
+    needs: [build-macos, build-windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Build Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: List Release Assets
+        run: ls -lh release-assets
+
+      - name: Attach Assets to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release-assets/*
+          draft: false
+          prerelease: false
