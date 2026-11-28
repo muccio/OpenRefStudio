@@ -41,14 +41,37 @@ jobs:
           lipo -info "build/OpenRefPlugin_artefacts/Release/AU/OpenRef Studio.component/Contents/MacOS/OpenRef Studio"
           lipo -info "build/OpenRefPlugin_artefacts/Release/Standalone/OpenRef Studio.app/Contents/MacOS/OpenRef Studio"
 
-      - name: Package macOS Artifacts
+      - name: Package macOS Artifacts (Permissions, xattr, Ad-Hoc Sign & ditto)
         run: |
-          mkdir -p artifacts
-          cd build/OpenRefPlugin_artefacts/Release
-          zip -r ../../../artifacts/OpenRefStudio-macOS-Universal.zip \
-            "VST3/OpenRef Studio.vst3" \
-            "AU/OpenRef Studio.component" \
-            "Standalone/OpenRef Studio.app"
+          mkdir -p artifacts/staging
+          REL_DIR="build/OpenRefPlugin_artefacts/Release"
+
+          for BUNDLE in \
+            "${REL_DIR}/VST3/OpenRef Studio.vst3" \
+            "${REL_DIR}/AU/OpenRef Studio.component" \
+            "${REL_DIR}/Standalone/OpenRef Studio.app"; do
+            chmod -R 755 "${BUNDLE}"
+            chmod +x "${BUNDLE}/Contents/MacOS/"*
+            xattr -cr "${BUNDLE}"
+            codesign --force --deep --sign - "${BUNDLE}"
+            cp -R "${BUNDLE}" artifacts/staging/
+          done
+
+          cat << 'EOF' > artifacts/staging/Fix_macOS_Permissions.command
+          #!/bin/bash
+          DIR="$(cd "$(dirname "$0")" && pwd)"
+          echo "Rimozione quarantena Gatekeeper nella cartella: $DIR"
+          xattr -cr "$DIR"/*.app 2>/dev/null || true
+          xattr -cr "$DIR"/*.vst3 2>/dev/null || true
+          xattr -cr "$DIR"/*.component 2>/dev/null || true
+          chmod +x "$DIR"/*.app/Contents/MacOS/* 2>/dev/null || true
+          echo "Operazione completata! Ora puoi spostare il VST3 in /Library/Audio/Plug-Ins/VST3/ (e l'AU in Components/) e avviare l'app."
+          read -p "Premi INVIO per chiudere..."
+          EOF
+          chmod +x artifacts/staging/Fix_macOS_Permissions.command
+
+          ditto -c -k --sequesterRsrc --keepParent artifacts/staging "artifacts/OpenRefStudio-macOS-Universal.zip"
+          rm -rf artifacts/staging
 
       - name: Upload macOS Universal Artifacts
         uses: actions/upload-artifact@v4

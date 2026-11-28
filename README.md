@@ -81,3 +81,36 @@ OpenRefStudio/
 └── Tests/
     └── DSPTests.cpp
 ```
+
+---
+
+## 🍎 Installazione su macOS (Risoluzione blocco Gatekeeper / "File danneggiato")
+
+Poiché le build open-source non sono firmate con un certificato Apple Developer a pagamento, macOS applica l'attributo di quarantena ai file scaricati dal browser, mostrando l'avviso *"è danneggiato e non può essere aperto"* o *"Impossibile aprire l'applicazione"* (senza il pulsante "Apri comunque" nelle Impostazioni di Sistema).
+
+### 1. Rimuovere la quarantena prima dell'avvio
+Puoi eseguire con doppio clic lo script **`Fix_macOS_Permissions.command`** incluso nell'archivio `.zip`, oppure aprire il **Terminale** e lanciare il comando corrispondente al file scaricato:
+
+**Per i Plugin VST3 / AU:**
+```bash
+# Dopo aver copiato i plugin nelle cartelle di sistema (o utente):
+sudo xattr -cr "/Library/Audio/Plug-Ins/VST3/OpenRef Studio.vst3"
+sudo codesign --force --deep --sign - "/Library/Audio/Plug-Ins/VST3/OpenRef Studio.vst3"
+
+sudo xattr -cr "/Library/Audio/Plug-Ins/Components/OpenRef Studio.component"
+sudo codesign --force --deep --sign - "/Library/Audio/Plug-Ins/Components/OpenRef Studio.component"
+```
+
+**Per l'Applicazione Standalone:**
+```bash
+xattr -cr "/Applications/OpenRef Studio.app"
+chmod +x "/Applications/OpenRef Studio.app/Contents/MacOS/"*
+codesign --force --deep --sign - "/Applications/OpenRef Studio.app"
+```
+*(Suggerimento: puoi scrivere `xattr -cr ` nel Terminale, lasciare uno spazio e trascinare direttamente il file `.app`, `.vst3` o `.component` dentro la finestra del Terminale, poi premere Invio).*
+
+### 2. Riattivare il plugin in Cubase (se già bloccato)
+Se hai già avviato Cubase prima di eseguire il comando sopra, il plugin sarà stato inserito nella blacklist:
+1. Apri Cubase e vai su **Studio > Gestione plug-in VST** (oppure clicca su *Apri il programma di gestione dei plug-in* nella finestra di avviso).
+2. Seleziona la scheda **Elenco dei plug-in bloccati** (Blocklist).
+3. Seleziona `OpenRef Studio.vst3`, clicca su **Riattiva** e confermalo.
